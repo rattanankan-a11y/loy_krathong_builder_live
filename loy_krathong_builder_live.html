@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Loy Krathong – Side View Multiplayer River (Online)</title>
+<style>
+  :root{--sky1:#06192b;--sky2:#0b2e4d;--panel:#0d2740;--text:#e6f0ff;--accent:#3b82f6}
+  html,body{height:100%;margin:0;background:var(--sky1);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto}
+  .wrap{display:grid;grid-template-columns:380px 1fr;gap:16px;height:100%}
+  .panel{background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.35);padding:16px;overflow:auto}
+  h1{font-size:18px;margin:0 0 8px}
+  h2{font-size:14px;margin:14px 0 8px;opacity:.9}
+  label{font-size:13px}
+  select,input[type=color],input[type=text],textarea{width:100%;padding:10px;border:0;border-radius:10px;background:#0c2140;color:var(--text);margin:6px 0}
+  button{width:100%;padding:10px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;margin-top:8px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center}
+  .hint{opacity:.85;font-size:12px}
+  .swatch{height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.15)}
+  .swrow{display:grid;grid-template-columns:1fr 40px;gap:8px}
+  .stat{font-size:12px;margin-top:8px;opacity:.85}
+  .stage{position:relative}
+  canvas{display:block;width:100%;height:100%;background:linear-gradient(var(--sky1),var(--sky2))}
+  #diag{position:absolute;left:8px;bottom:8px;background:rgba(0,80,0,.5);color:#c8facc;padding:6px 8px;border-radius:8px;font-size:12px;z-index:9}
+  #onlineStatus{font-size:12px;opacity:.9}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>✨ กระทงมุมข้าง – เล่นได้หลายคน (Online)</h1>
+
+    <h2>1) เลือกทรงกลีบ</h2>
+    <select id="petalShape">
+      <option value="triangle">สามเหลี่ยม</option>
+      <option value="heart">หัวใจ</option>
+      <option value="leaf">ใบไม้</option>
+    </select>
+
+    <h2>2) สีของกลีบ</h2>
+    <div class="row swrow">
+      <div>
+        <label>สีหลัก</label>
+        <input type="color" id="petalColor1" value="#ff7ab8" />
+      </div>
+      <div class="swatch" id="sw1"></div>
+    </div>
+    <div class="row swrow">
+      <div>
+        <label>สีรอง</label>
+        <input type="color" id="petalColor2" value="#ff4fa0" />
+      </div>
+      <div class="swatch" id="sw2"></div>
+    </div>
+    <div class="row swrow">
+      <div>
+        <label>พรีวิวไล่เฉด</label>
+        <div class="swatch" id="swmix" style="height:28px"></div>
+      </div>
+      <div></div>
+    </div>
+
+    <h2>3) ตกแต่ง</h2>
+    <label><input type="checkbox" id="optCandle" checked /> ใส่เทียน</label>
+    <label><input type="checkbox" id="optIncense" /> ใส่ธูป 3 ดอก (สูงกว่าเทียน)</label>
+
+    <h2>4) ข้อความ</h2>
+    <input type="text" id="wish" placeholder="พิมพ์คำอธิษฐาน..." />
+    <label>ชื่อผู้ส่ง (ไม่บังคับ)</label>
+    <input type="text" id="sender" placeholder="ชื่อหรือนิคเนม" />
+
+    <div class="row" style="margin-top:10px">
+      <button id="previewBtn">🔍 ดูตัวอย่าง</button>
+      <button id="addBtn">➕ เพิ่มลงสายน้ำ</button>
+    </div>
+
+    <div class="row" style="margin-top:8px">
+      <button id="startRiver">▶️ โหลดกระทงจากเครื่อง</button>
+      <button id="clearRiver" style="background:#7f1d1d">🗑️ ลบทั้งหมด (เครื่องนี้)</button>
+    </div>
+
+    <h2 style="margin-top:16px">5) ออนไลน์ (Firebase Realtime DB)</h2>
+    <label class="hint">วาง Firebase Config (JSON) แล้วเชื่อมต่อห้อง (Room) เพื่อให้หลายคนเห็นกระทงเดียวกัน</label>
+    <textarea id="firebaseCfg" rows="5" placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"https://<your-db>.firebasedatabase.app","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}'></textarea>
+    <div class="row3">
+      <input type="text" id="roomId" placeholder="Room ID (เช่น loy-demo)" value="loy-demo" />
+      <button id="connectBtn">🔗 เชื่อมต่อ</button>
+      <button id="disconnectBtn" style="background:#374151">⏏️ ตัดการเชื่อมต่อ</button>
+    </div>
+    <div id="onlineStatus">สถานะ: offline</div>
+
+    <div class="stat">จำนวนกระทง (เครื่องนี้): <span id="count">0</span> • ออนไลน์ที่เห็น: <span id="onlineCount">0</span></div>
+    <p class="hint">ถ้าไม่เชื่อม Firebase ก็เล่นโหมดเครื่องเดียวได้ตามเดิม</p>
+  </div>
+
+  <div class="panel stage">
+    <canvas id="view" width="1280" height="720"></canvas>
+    <div id="diag">⏳ Initializing…</div>
+  </div>
+</div>
+
+<!-- Firebase (compat builds for simpler globals) -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<script>
+(function(){
+  const $ = s => document.querySelector(s);
+  const canvas = $('#view');
+  const ctx = canvas.getContext('2d');
+  const LKEY = 'krathong_river_v11';
+
+  const state = { sprites: [], designs: [], online: { app:null, db:null, roomRef:null, connected:false, map:{} } };
+
+  // --- Keep drawing buffer = CSS size (fix moon oval) ---
+  let waterline = 0; // set on init by fitCanvas
+  let waterBand = 0; // height of water area (for continuous y)
+  function fitCanvas(){
+    const r = canvas.getBoundingClientRect();
+    canvas.width  = Math.max(640, Math.floor(r.width));
+    canvas.height = Math.max(360, Math.floor(r.height));
+    waterline = canvas.height * 0.66; // water starts here
+    waterBand  = canvas.height - waterline; // full water height
+  }
+
+  // ===== UI =====
+  $('#previewBtn').addEventListener('click', ()=>{
+    const d = readDesign();
+    state.sprites.push(makeSprite({ id:'preview_'+Math.random(), design:d, wish:$('#wish').value.trim(), sender:$('#sender').value.trim() }));
+  });
+  $('#addBtn').addEventListener('click', ()=>{
+    const d = readDesign();
+    const payload = { id:'local_'+Math.random().toString(36).slice(2), design:d, wish:$('#wish').value.trim(), sender:$('#sender').value.trim(), t:Date.now() };
+    if(state.online.connected){
+      try{ state.online.roomRef.push(payload); }catch(e){ console.warn('push failed', e); }
+    } else {
+      const arr = JSON.parse(localStorage.getItem(LKEY)||'[]');
+      arr.push(payload); localStorage.setItem(LKEY, JSON.stringify(arr));
+      updateCount();
+    }
+  });
+  $('#startRiver').addEventListener('click', ()=>{ loadFromLocal(); rebuildSprites(); });
+  $('#clearRiver').addEventListener('click', ()=>{ localStorage.removeItem(LKEY); state.designs=[]; state.sprites=[]; updateCount(); });
+
+  // online controls
+  $('#connectBtn').addEventListener('click', connectOnline);
+  $('#disconnectBtn').addEventListener('click', disconnectOnline);
+
+  // Color swatches
+  function updateSwatches(){
+    const c1 = $('#petalColor1').value; const c2 = $('#petalColor2').value;
+    $('#sw1').style.background = c1; $('#sw2').style.background = c2;
+    $('#swmix').style.background = `linear-gradient(90deg, ${c1}, ${c2})`;
+  }
+  ['petalColor1','petalColor2'].forEach(id=> $('#'+id).addEventListener('input', updateSwatches));
+
+  function readDesign(){
+    return {
+      petalShape: $('#petalShape').value,
+      c1: $('#petalColor1').value,
+      c2: $('#petalColor2').value,
+      candle: $('#optCandle').checked,
+      incense: $('#optIncense').checked
+    };
+  }
+
+  function updateCount(){ const arr = JSON.parse(localStorage.getItem(LKEY)||'[]'); $('#count').textContent = arr.length; }
+  function loadFromLocal(){ const arr = JSON.parse(localStorage.getItem(LKEY)||'[]'); state.designs = arr; updateCount(); }
+  function rebuildSprites(){ state.sprites = state.designs.map(it => makeSprite(it)); }
+
+  // ===== ONLINE (Firebase Realtime Database) =====
+  function connectOnline(){
+    let cfgText = ($('#firebaseCfg').value || localStorage.getItem('krathong_firebase_cfg') || '').trim();
+    const room = ($('#roomId').value || 'loy-demo').trim();
+    if(!cfgText){
+      setStatus('สถานะ: ❌ ยังไม่ได้ใส่ Firebase Config');
+      return;
+    }
+    try{
+      const cfg = JSON.parse(cfgText);
+      if(state.online.app){ firebase.app().delete?.(); state.online.app=null; }
+      const app = firebase.initializeApp(cfg);
+      const db  = firebase.database();
+      const ref = db.ref('rooms/'+ room + '/krathongs');
+      state.online = { app, db, roomRef: ref, connected:true, map:{} };
+      localStorage.setItem('krathong_firebase_cfg', cfgText);
+      attachRoomListeners();
+      setStatus('สถานะ: 🟢 online ('+room+')');
+    }catch(e){
+      console.error(e);
+      setStatus('สถานะ: ❌ config ไม่ถูกต้อง: '+ e.message);
+    }
+  }
+  function disconnectOnline(){
+    try{ if(state.online.roomRef){ state.online.roomRef.off(); } }catch{}
+    state.online = { app:null, db:null, roomRef:null, connected:false, map:{} };
+    $('#onlineCount').textContent = '0';
+    setStatus('สถานะ: offline');
+  }
+  function setStatus(msg){ $('#onlineStatus').textContent = msg; }
+
+  function attachRoomListeners(){
+    const ref = state.online.roomRef; if(!ref) return;
+    // reset current online sprites
+    Object.values(state.online.map).forEach(s=> s._dead=true);
+    state.online.map={};
+
+    ref.on('child_added', snap=>{
+      const val = snap.val();
+      const id = snap.key;
+      if(!val) return;
+      const sp = makeSprite({ id, design:val.design, wish:val.wish, sender:val.sender });
+      sp._online = true; sp._key = id;
+      state.online.map[id] = sp;
+      state.sprites.push(sp);
+      updateOnlineCount();
+    });
+    ref.on('child_changed', snap=>{
+      const val = snap.val(); const id = snap.key; const sp = state.online.map[id];
+      if(sp){ sp.d = val.design; sp.wish = val.wish||''; sp.sender = val.sender||''; }
+    });
+    ref.on('child_removed', snap=>{
+      const id = snap.key; const sp = state.online.map[id];
+      if(sp){ sp._dead=true; delete state.online.map[id]; updateOnlineCount(); }
+    });
+  }
+  function updateOnlineCount(){ $('#onlineCount').textContent = Object.keys(state.online.map).length; }
+
+  // ===== Render loop =====
+  let t0 = performance.now();
+  function loop(){
+    const t = (performance.now()-t0)/1000;
+    drawBackground(t);
+
+    // remove dead
+    state.sprites = state.sprites.filter(s=> !s._dead);
+
+    for(const s of state.sprites){
+      s.x += s.vx;
+      // water surface for this sprite (continuous position across water band)
+      s.surfaceY = waterline + s.depth + Math.sin(t*0.6 + s.bob)*2; // local wave undulation
+      const targetY = s.surfaceY + Math.sin(t*2 + s.bob)*2;         // gentle bob around surface
+      s.y += (targetY - s.y)*0.25;                                  // easing
+      s.rot = Math.sin(t*1.2 + s.bob)*0.04;
+      if(s.x > canvas.width + 100){ s.x = -100; }
+      drawKrathong(s.x, s.y, s.rot, s.d, t);
+      if(s.wish){
+        const text = s.sender? `“${s.wish}”\n— ${s.sender}` : `“${s.wish}”`;
+        drawBubble(s.x + s.bubbleDX, s.y + s.bubbleDY, text);
+      }
+      drawRipples(s.x, s.surfaceY, t, s.depthFactor); // depth-based ripple scale
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ===== Background (moon, sky, water) =====
+  function drawBackground(t){
+    // sky
+    const sky = ctx.createLinearGradient(0,0,0,canvas.height);
+    sky.addColorStop(0,'#051628'); sky.addColorStop(1,'#0a2a46');
+    ctx.fillStyle = sky; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Moon + aura (circle)
+    const mx = canvas.width-140, my = 120, r = 68;
+    const aura = ctx.createRadialGradient(mx,my, r*0.4, mx,my, r*2.0);
+    aura.addColorStop(0,'rgba(255,240,140,0.8)');
+    aura.addColorStop(1,'rgba(255,240,140,0.0)');
+    ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(mx,my,r*2.0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(mx,my,r,0,Math.PI*2); ctx.fill();
+
+    // Water
+    const sea = ctx.createLinearGradient(0,waterline-30,0,canvas.height);
+    sea.addColorStop(0,'#0a3b64'); sea.addColorStop(1,'#0b507d');
+    ctx.fillStyle = sea; ctx.fillRect(0,waterline,canvas.width,canvas.height-waterline);
+
+    // Waves
+    ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    for(let r=0;r<8;r++){
+      const y = waterline + r*18 + Math.sin(t*0.6 + r)*5;
+      ctx.beginPath();
+      for(let x=0;x<=canvas.width; x+=10){
+        const dy = Math.sin(x*0.012 + t*0.8 + r)*2.2;
+        if(x===0) ctx.moveTo(x,y+dy); else ctx.lineTo(x,y+dy);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // ===== Krathong (short base, thin height, chubby petals) =====
+  function drawKrathong(x,y,rot,d,t){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(rot);
+
+    // Shadow on water
+    ctx.globalAlpha = 0.22; ctx.fillStyle='#000'; ctx.beginPath(); ctx.ellipse(0,10,48,8,0,0,Math.PI*2); ctx.fill(); ctx.globalAlpha = 1;
+
+    // Base (shorter & thin)
+    ctx.lineWidth = 3; ctx.strokeStyle='#0b0b0b';
+    ctx.fillStyle = '#18b668';
+    roundRect(-40,-14,80,16,10); // short & thin, centered
+    ctx.fill(); ctx.stroke();
+
+    // Petals row (chubby)
+    const topY = -14; const leftX=-36, rightX=36; const n=9;
+    for(let i=0;i<n;i++){
+      const px = leftX + (i/(n-1))*(rightX-leftX);
+      drawPetalSide(px, topY, d.petalShape, d.c1, d.c2);
+    }
+
+    // Candle
+    if(d.candle){ ctx.fillStyle='#f3c14b'; roundRect(-4,-36,8,18,3); ctx.fill(); const fy=-40+Math.sin(t*6)*1.2; const g=ctx.createRadialGradient(0,fy,0,0,fy,10); g.addColorStop(0,'rgba(255,255,210,1)'); g.addColorStop(1,'rgba(255,140,0,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(0,fy,6,10,0,0,Math.PI*2); ctx.fill(); }
+
+    // Incense (taller than candle)
+    if(d.incense){ ctx.strokeStyle='rgba(255,255,255,0.75)'; ctx.lineWidth=2.5; for(let i=0;i<3;i++){ const ix=18+i*7; ctx.beginPath(); ctx.moveTo(ix,-48); ctx.lineTo(ix,-8); ctx.stroke(); ctx.fillStyle='#ff3b30'; ctx.beginPath(); ctx.arc(ix,-50,2.2,0,Math.PI*2); ctx.fill(); } }
+
+    ctx.restore();
+  }
+
+  function drawPetalSide(x,y,shape,c1,c2){
+    ctx.save(); ctx.translate(x,y);
+    ctx.lineWidth=2; ctx.strokeStyle='#0b0b0b'; ctx.lineJoin='round';
+    const g = ctx.createLinearGradient(0,-20,0,0); g.addColorStop(0,c1); g.addColorStop(1,c2); ctx.fillStyle=g;
+    ctx.beginPath();
+    if(shape==='triangle'){
+      ctx.moveTo(0,-22); ctx.lineTo(-14,0); ctx.lineTo(14,0); ctx.closePath();
+    } else if(shape==='heart'){
+      ctx.moveTo(0,0);
+      ctx.bezierCurveTo(14,-10, 14,-22, 0,-18);
+      ctx.bezierCurveTo(-14,-22, -14,-10, 0,0);
+    } else { // leaf
+      ctx.moveTo(0,-22); ctx.quadraticCurveTo(-16,-9,0,0); ctx.quadraticCurveTo(16,-9,0,-22); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Ripples with depth scaling (deeper looks wider/flatter)
+  function drawRipples(x, y0, t, depthFactor){
+    ctx.save(); ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1.1;
+    const scale = 1 + depthFactor*0.8; // deeper → larger ripples
+    const r1 = (20 + (t*24 % 18)) * scale; const r2 = r1 + 12*scale;
+    ctx.beginPath(); ctx.ellipse(x, y0+1, r1*1.6, r1*0.55, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y0+1, r2*1.6, r2*0.55, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+  function drawBubble(x,y,text){
+    const padding=10, maxW=260, lh=18; ctx.save(); ctx.font='14px system-ui, -apple-system, Segoe UI, Roboto';
+    const lines = wrapText(text, maxW-padding*2);
+    const w = Math.min(maxW, Math.max(100, Math.max(...lines.map(l=>ctx.measureText(l).width))+padding*2));
+    const h = padding*2 + lh*lines.length;
+    roundRect(x,y,w,h,10); const grad = ctx.createLinearGradient(x,y,x,y+h); grad.addColorStop(0,'rgba(255,255,255,0.95)'); grad.addColorStop(1,'rgba(235,245,255,0.95)'); ctx.fillStyle=grad; ctx.fill(); ctx.beginPath(); ctx.moveTo(x+20,y+h); ctx.lineTo(x+36,y+h); ctx.lineTo(x+28,y+h+10); ctx.closePath(); ctx.fill(); ctx.fillStyle='#083058'; lines.forEach((l,i)=> ctx.fillText(l, x+padding, y+padding+lh*(i+0.9))); ctx.restore();
+  }
+  function wrapText(text,maxWidth){ const words=(text+"").split(/\s+/); const lines=[]; let line=''; for(const w of words){ const test=line? line+' '+w:w; if(ctx.measureText(test).width>maxWidth && line){ lines.push(line); line=w; } else { line=test; } } if(line) lines.push(line); return lines; }
+
+  function makeSprite(item){
+    const x = Math.random()*canvas.width;
+    // continuous depth across the water band (0 at top surface to waterBand)
+    const depth = Math.random() * Math.max(10, waterBand - 20); // keep within water area
+    const depthFactor = Math.min(1, depth / Math.max(1, waterBand));
+    const surfaceY = waterline + depth;
+    // speed slightly varies by depth (parallax-ish)
+    const vx = 0.35 + 0.45 * (0.2 + depthFactor);
+    // stable bubble offsets
+    const bubbleSideRight = Math.random() < 0.5; // left/right
+    const bubbleDX = bubbleSideRight ? 80 : -80;
+    const bubbleDY = -78 + (Math.random()*8 - 4);
+    return { id:item.id, d:item.design, wish:item.wish||'', sender:item.sender||'', x, y:surfaceY, surfaceY, depth, depthFactor, vx, bob:Math.random()*Math.PI*2, rot:0, bubbleDX, bubbleDY };
+  }
+
+  // Init
+  fitCanvas(); updateSwatches(); updateCount();
+
+  // Smoke tests
+  (function runTests(){
+    const diag = document.getElementById('diag');
+    let ok=true,msgs=[];
+    try{ drawBackground(0);}catch(e){ ok=false; msgs.push('drawBackground:'+e.message); }
+    try{ const d={petalShape:'triangle', c1:'#f00', c2:'#0f0', candle:true, incense:true}; drawKrathong(120, waterline + Math.min(30, waterBand*0.2), 0, d, 0); }catch(e){ ok=false; msgs.push('drawKrathong:'+e.message); }
+    try{ const s=makeSprite({id:'t', design:{petalShape:'leaf', c1:'#111', c2:'#222', candle:false, incense:false}, wish:'', sender:''}); if(!(s && 'x' in s && 'vx' in s && 'surfaceY' in s && 'bubbleDX' in s && 'bubbleDY' in s)) throw new Error('sprite fields'); }catch(e){ ok=false; msgs.push('makeSprite:'+e.message); }
+    diag.textContent = ok? '✅ Ready (offline; เติม Firebase เพื่่อ online)' : ('❌ Tests: '+msgs.join(' | '));
+    diag.style.background = ok? 'rgba(0,80,0,.5)' : 'rgba(80,0,0,.5)';
+  })();
+
+  loop();
+  window.addEventListener('resize', fitCanvas);
+})();
+</script>
+</body>
+</html>
